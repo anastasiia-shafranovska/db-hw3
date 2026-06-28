@@ -17,6 +17,18 @@ The goal of this assignment is to practice:
 - basic Git workflow;
 - basic query analysis with `EXPLAIN ANALYZE`.
 
+
+
+Description:
+Створюємо 5 таблиць (customers, products, orders, order_items, order_log) та й розміщуємо інформацію по цим таблицям.
+Створюємо замовлення (create_order): беремо ID, суму замовлення ставимо 0. Перевіряємо, чи є такий покпець, якщо ні, то видає помилку.
+
+Далі реалізовуємо процедуру продажу товарів та підрахупок кількості(add_product_to_order) : вона приймає ID замовлення, ID товару та його кількість. Процедура автоматично дізнається актуальну ціну товару на складі. Перевіряє існування замовлення, кількість товару на складі (якщо вистачає, то автоматично зменшує залишок, якщо ні -- помилка). Також сежить, щоб кількість товару, що хочу купити була більшою за нуль.
+
+Включаємо автоматичний підрахунок чека (тригер order_items_trigger): щоб не рахувати суму замовлення вручну, ми робимо тригер (for each row). Коли товар додається/змінюється/видаляється, автоматично перераховується загальна сума всіх покупок через sum() і само оновлюється поле total_amount у таблиці замовлень.
+
+Аудит (orders_audit_trigger): як тільки в системі створюється нове замовлення, автоматично спрацьовує другий тригер. Він  робить запис у спеціальний журнал order_log, фіксуючи подію "new order is registered", ID клієнта та точний час операції.
+
 ---
 
 # Database Structure
@@ -213,42 +225,6 @@ Create a file named `answers.md` and answer the following questions:
 3. What are the advantages and disadvantages of storing business logic inside the database?
 
 Each answer should be concise: **2–5 sentences**.
-
----
-
-## Bonus Task 3 — Query Analysis  
-**1 point**
-
-Use:
-
-```sql
-EXPLAIN ANALYZE
-```
-
-on a query that retrieves all products from one order.
-
-Example query:
-
-```sql
-explain analyze
-select
-    oi.order_id,
-    p.product_name,
-    oi.quantity,
-    oi.price,
-    oi.quantity * oi.price as item_total
-from order_items oi
-join products p on oi.product_id = p.product_id
-where oi.order_id = 1;
-```
-
-Submit:
-
-- the execution plan;
-- a short explanation of how PostgreSQL executes the query;
-- identification of whether PostgreSQL uses a Sequential Scan, Index Scan, Hash Join, Nested Loop, or another operation.
-
-The explanation should be **3–5 sentences**.
 
 ---
 
