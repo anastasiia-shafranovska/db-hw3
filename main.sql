@@ -76,8 +76,8 @@ create or replace procedure add_product_to_order(
     quantity int)
 as $$
 declare
-    actual_price numeric(10,2);
-    stock_quantity int;
+    vactual_price numeric(10,2);
+    vstock_quantity int;
 begin
     if quantity <= 0 then
         raise exception 'Quantity must be biggerr than 0!';
@@ -88,23 +88,88 @@ begin
     end if;
     
     select price, stock_quantity 
-    into actual_price, stock_quantity
+    into vactual_price, vstock_quantity
     from products 
     where product_id = id_prod;
 
-    if actual_price is null then
+    if vactual_price is null then
         raise exception 'There is no product with id %', id_prod;
     end if;
 
-    if stock_quantity < quantity then
+    if vstock_quantity < quantity then
         raise exception 'We have not enought items sn stock';
     end if;
 
     insert into order_items (order_id, product_id, quantity, price)
-    values (id_ord, id_prod, quantity, actual_price);
+    values (id_ord, id_prod, quantity, vactual_price);
 
     update products
     set stock_quantity = stock_quantity - quantity
     where product_id = id_prod;
 end;
 $$ language plpgsql;
+
+
+
+create or replace function trig_upd_ord()
+returns trigger as $$
+declare
+    current_order_id int;
+begin
+    if tg_op = 'DELETE' then
+        current_order_id := old.order_id;
+    else
+        current_order_id := new.order_id;
+    end if;
+
+    update orders
+    set total_amount = calculate_order_total(current_order_id)
+    where order_id = current_order_id;
+
+    return null;
+end;
+$$ language plpgsql;
+
+create or replace trigger trig_ordit_ch
+after insert or update or delete on order_items
+for each row
+execute function trig_upd_ord();
+
+
+create or replace function trig_log_ord()
+returns trigger as $$
+begin
+    insert into order_log (order_id, customer_id, action, log_date)
+    values (new.order_id, new.customer_id, 'new order is registered', current_timestamp);
+    return new;
+end;
+$$ language plpgsql;
+
+create or replace trigger trig_orders_audit
+after insert on orders
+for each row
+execute function trig_log_ord();
+
+
+
+do $$
+begin
+    insert into customers (full_name, email, balance) values ('Maria Karnauh', 'mariakar@gmail.com', 2000.00);
+    insert into products (product_name, price, stock_quantity) values ('MacBook Air M3', 1200.00, 15), ('iPhone 15 Pro', 999.00, 8);
+ 
+    call create_order(1);
+    call add_product_to_order(1, 1, 1); 
+    call add_product_to_order(1, 2, 1); 
+
+    begin
+        call add_product_to_order(1, 1, -1);
+    exception when others then
+        raise notice '%', sqlerrm;
+    end;
+end $$;
+
+select * from customers;
+select * from products;
+select * from orders;
+select * from order_items;
+select * from order_log;
